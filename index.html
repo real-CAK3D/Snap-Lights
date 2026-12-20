@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Magic Room</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1512">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#1b1512;--card:#272019;--line:#43382d;--text:#f6efe4;--dim:#bcae9c;--lamp:#ffc76b;--ink:#241a0d;--bad:#ff9d86;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top) 0 calc(28px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+h1{font-size:22px;margin:16px 0 12px}
+h2{font-size:17px;margin:26px 0 8px}
+p{margin:0 0 10px;color:var(--dim);font-size:14px}
+button,input,select{font:inherit;color:var(--text);border-radius:10px;border:1px solid var(--line);background:#15100d;min-height:46px;padding:8px 12px;width:100%;min-width:0}
+button{background:var(--card);cursor:pointer;font-weight:600}
+button:active{background:#362c22}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+button.main{background:var(--lamp);color:var(--ink);border-color:var(--lamp)}
+#mapBox{position:relative;width:100%;aspect-ratio:16/9;background:#0d0a08;border-radius:12px;overflow:hidden;border:1px solid var(--line);touch-action:none}
+#snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(1.15);pointer-events:none}
+.pin{position:absolute;width:48px;height:48px;min-height:0;margin:-24px 0 0 -24px;padding:0;background:none;border:0;touch-action:none;cursor:grab}
+.pin i{position:absolute;inset:9px;border-radius:50%;background:var(--lamp);border:3px solid var(--ink);box-shadow:0 0 0 2px var(--lamp)}
+.pin.off i{background:#6d6257;box-shadow:0 0 0 2px #a09384}
+.pin.sel i{box-shadow:0 0 0 2px #fff,0 0 22px 6px rgba(255,199,107,.8)}
+.pin span{position:absolute;top:43px;left:50%;transform:translateX(-50%);font:600 12px system-ui;white-space:nowrap;background:rgba(20,14,10,.85);padding:1px 7px;border-radius:6px;color:var(--text)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;display:grid;gap:10px}
+.card.sel{border-color:var(--lamp)}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.sw{flex:none;display:flex;align-items:center;gap:10px;min-height:46px;font-size:14px;color:var(--dim);cursor:pointer}
+.sw input{appearance:none;width:52px;min-width:52px;height:30px;min-height:0;border-radius:15px;background:#54493d;border:0;padding:0;position:relative;transition:background .15s}
+.sw input::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;left:3px;top:3px;transition:left .15s}
+.sw input:checked{background:var(--lamp)}
+.sw input:checked::after{left:25px}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:608px;margin:auto;background:var(--text);color:var(--ink);border-radius:10px;padding:12px 14px;font-weight:600}
+.warn{color:var(--bad)}
+a{color:var(--lamp)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="connect" hidden>
+  <h1>Magic Room</h1>
+  <p>Enter the address of the computer running Magic Room. This phone needs to be signed in to the same Tailscale account.</p>
+  <form id="cform" class="card">
+    <label>Computer address<input id="addr" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://your-pc.your-tailnet.ts.net:8770"></label>
+    <button class="main">Connect</button>
+    <p id="cerr" class="warn" role="alert" hidden></p>
+  </form>
+</main>
+
+<main id="app" hidden>
+  <h1>Magic Room</h1>
+  <button id="couchBtn" class="main">Start couch mode</button>
+  <p id="couchTxt" style="margin-top:8px"></p>
+
+  <h2>Where things are</h2>
+  <p>Drag each dot onto the real thing. The picture is mirrored, like the big screen.</p>
+  <div id="mapBox"><img id="snap" alt="Your room, seen by the camera"></div>
+  <button id="refresh" style="margin-top:10px">Take a new picture</button>
+
+  <h2>Lights, TV and the rest</h2>
+  <p id="devMsg" role="status">Looking for your devices…</p>
+  <div id="list"></div>
+  <button id="add">Add something</button>
+
+  <h2>Couch mode helper light</h2>
+  <p>Comes on at 45% while couch mode runs, so the camera can see your hands, then goes off. Pick one that shines on your front.</p>
+  <select id="helper" aria-label="Couch mode helper light"></select>
+  <button id="change" style="margin-top:24px" hidden>Change computer address</button>
+</main>
+<div id="msg" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+/* Opened from the Magic Room computer itself: talk to that computer.
+   Opened from a website (Vercel): talk to the address saved on this phone. */
+const HOSTED = !location.pathname.startsWith("/app");
+let base = HOSTED ? localStorage.getItem("room.base") || "" : "";
+let items = [], devices = [], devStatus = "loading", helper = "", couchEnd = 0, minutes = 5, sel = null, saveT = 0, dirty = false;
+
+async function api(path, body) {
+  const r = await fetch(base + path, body === undefined ? {} : {method: "POST",
+    headers: {"Content-Type": "application/json", "X-Gesture": "1"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `error ${r.status}`), {code: r.status});
+  return j;
+}
+let msgT;
+function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $("#msg").hidden = true, 3200); }
+const LOST = "Can't reach the computer. Check that Magic Room is running and Tailscale is on.";
+
+function take(r, all) {
+  helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
+  if (all) { items = r.items; draw(); }
+  showCouch();
+}
+function showCouch() {
+  const left = Math.max(0, Math.round((couchEnd - Date.now()) / 1000));
+  $("#couchBtn").textContent = left ? "Stop couch mode" : "Start couch mode";
+  $("#couchTxt").textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left. The camera is zoomed in on you.`
+    : `Or wave both arms at the camera. It zooms in on you for ${minutes} minutes.`;
+}
+setInterval(showCouch, 1000);
+$("#couchBtn").onclick = async () => {
+  try { take(await api("/couch", {on: couchEnd < Date.now()})); } catch { msg(LOST); }
+};
+
+function save(now) {
+  dirty = true; clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try { await api("/room", {items}); dirty = false; } catch (e) { msg(e.code ? "That change couldn't be saved" : LOST); }
+  }, now ? 0 : 500);
+}
+
+/* ---------- picture with draggable dots ---------- */
+function picture() { $("#snap").src = `${base}/snap?${Date.now()}`; }
+$("#refresh").onclick = picture;
+$("#snap").onerror = () => msg("No camera picture right now");
+function drawPins() {
+  document.querySelectorAll(".pin").forEach(p => p.remove());
+  for (const it of items) {
+    const p = document.createElement("button");
+    p.className = "pin" + (it.enabled ? "" : " off") + (sel === it.id ? " sel" : "");
+    p.style.left = it.x * 100 + "%"; p.style.top = it.y * 100 + "%";
+    p.setAttribute("aria-label", `${it.name}. Use arrow keys to move`);
+    const s = document.createElement("span"); s.textContent = it.name; p.append(document.createElement("i"), s);
+    const place = (x, y) => { it.x = Math.max(0, Math.min(1, x)); it.y = Math.max(0, Math.min(1, y)); p.style.left = it.x * 100 + "%"; p.style.top = it.y * 100 + "%"; };
+    p.onpointerdown = e => { p.setPointerCapture(e.pointerId); choose(it.id); p.drag = true; };
+    p.onpointermove = e => { if (!p.drag) return; const r = $("#mapBox").getBoundingClientRect(); place((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
+    p.onpointerup = p.onpointercancel = () => { if (p.drag) { p.drag = false; save(true); } };
+    p.onkeydown = e => {
+      const d = {ArrowLeft: [-.01, 0], ArrowRight: [.01, 0], ArrowUp: [0, -.01], ArrowDown: [0, .01]}[e.key];
+      if (d) { e.preventDefault(); place(it.x + d[0], it.y + d[1]); save(); }
+    };
+    $("#mapBox").append(p); it.pin = p;
+  }
+}
+function choose(id) {
+  sel = id;
+  for (const it of items) { it.pin?.classList.toggle("sel", it.id === id); it.card?.classList.toggle("sel", it.id === id); }
+}
+
+/* ---------- list ---------- */
+const KIND = {light: "Lights", media_player: "TVs and speakers", switch: "Plugs and switches", fan: "Fans", input_boolean: "Helpers", scene: "Scenes"};
+function options(el, value, none, only) {
+  el.textContent = ""; el.add(new Option(none, ""));
+  for (const [k, label] of Object.entries(KIND)) {
+    const of = devices.filter(d => d.kind === k && (!only || only.includes(k))); if (!of.length) continue;
+    const g = document.createElement("optgroup"); g.label = label;
+    of.forEach(d => g.append(new Option(d.name + (k === "light" && !d.color ? " (no color)" : ""), d.id))); el.append(g);
+  }
+  if (value && !devices.some(d => d.id === value)) el.add(new Option(value, value));
+  el.value = value || "";
+}
+function draw() {
+  drawPins();
+  const box = $("#list"); box.textContent = "";
+  if (!items.length) { const p = document.createElement("p"); p.textContent = "Nothing here yet. Add a lamp or your TV, then drag its dot into place."; box.append(p); }
+  for (const it of items) {
+    const c = document.createElement("div"); c.className = "card" + (sel === it.id ? " sel" : ""); it.card = c;
+    const name = document.createElement("input"); name.value = it.name; name.maxLength = 24; name.setAttribute("aria-label", "Name");
+    name.oninput = () => { it.name = name.value; it.pin.querySelector("span").textContent = name.value; save(); };
+    name.onfocus = () => choose(it.id);
+    const lab = document.createElement("label"); lab.className = "sw";
+    const sw = document.createElement("input"); sw.type = "checkbox"; sw.checked = it.enabled; sw.setAttribute("role", "switch"); sw.setAttribute("aria-label", `Use ${it.name} with gestures`);
+    sw.onchange = () => { it.enabled = sw.checked; it.pin.classList.toggle("off", !sw.checked); save(true); };
+    lab.append("In use", sw);
+    const dev = document.createElement("select"); dev.setAttribute("aria-label", `Device for ${it.name}`); options(dev, it.entity, "On screen only");
+    dev.onchange = () => { it.entity = dev.value; save(true); draw(); };
+    const r1 = document.createElement("div"), r2 = document.createElement("div"); r1.className = r2.className = "row"; r1.append(name, lab);
+    const b = (t, f) => { const x = document.createElement("button"); x.textContent = t; x.onclick = f; return x; };
+    if (it.entity) r2.append(b("Turn on", () => test(it, true)), b("Turn off", () => test(it, false)));
+    r2.append(b("Remove", () => {
+      const at = items.indexOf(it); items = items.filter(x => x !== it); save(true); draw(); msg(`${it.name} removed`);
+    }));
+    c.append(r1, dev, r2); box.append(c);
+  }
+  options($("#helper"), helper, "None", ["light", "switch"]);
+}
+async function test(it, on) {
+  try { await api("/target", {id: it.id, on, rgb: null}); msg(`${it.name}: turning ${on ? "on" : "off"}`); }
+  catch (e) { msg(e.code === 409 ? `${it.name} isn't in use. Flip its switch first` : e.code === 503 ? "Home Assistant isn't connected yet" : e.code ? "That didn't work" : LOST); }
+}
+$("#add").onclick = () => {
+  const it = {id: Math.random().toString(36).slice(2, 10), name: `Lamp ${items.length + 1}`, x: .5, y: .5, entity: "", enabled: true};
+  if (items.length >= 24) return msg("That's the limit: 24 things");
+  items.push(it); sel = it.id; save(true); draw(); it.card.scrollIntoView({block: "center"});
+};
+$("#helper").onchange = async e => { try { take(await api("/room", {helper: e.target.value})); msg("Saved"); } catch { msg(LOST); } };
+
+const DEV = {
+  ok: "Pick the real device behind each one.",
+  no_token: "Home Assistant isn't connected, so these only light up on screen. Save a long-lived access token as ha_token.txt in the gesture-poc folder on the computer, then reopen this page.",
+  bad_token: "Home Assistant refused the saved token. Make a new one and save it again.",
+  unreachable: "Home Assistant isn't answering. Check that it is running."
+};
+async function loadDevices() {
+  try { const r = await api("/devices"); devices = r.devices; devStatus = r.status; } catch { devStatus = "unreachable"; }
+  $("#devMsg").textContent = DEV[devStatus] || `Home Assistant returned an error (${devStatus}).`;
+  $("#devMsg").classList.toggle("warn", devStatus !== "ok"); draw();
+}
+
+/* ---------- start ---------- */
+async function open() {
+  const r = await api("/room");
+  $("#connect").hidden = true; $("#app").hidden = false; $("#change").hidden = !HOSTED;
+  take(r, true); picture(); loadDevices();
+}
+$("#cform").onsubmit = async e => {
+  e.preventDefault();
+  let u; try { u = new URL($("#addr").value.trim().replace(/^(?!https?:)/i, "https://")); } catch { u = null; }
+  const err = t => { $("#cerr").textContent = t; $("#cerr").hidden = false; };
+  if (!u || u.protocol !== "https:") return err("That isn't a secure web address. It should start with https://");
+  base = u.origin;
+  try { await open(); localStorage.setItem("room.base", base); } catch { base = ""; err(LOST); }
+};
+$("#change").onclick = () => { localStorage.removeItem("room.base"); location.reload(); };
+setInterval(async () => {          // keep the timer right when a wave starts couch mode
+  if (document.hidden || $("#app").hidden) return;
+  try { const r = await api("/room"); if (!dirty) take(r); } catch {}
+}, 4000);
+(async () => {
+  if (HOSTED && !base) { $("#connect").hidden = false; return; }
+  try { await open(); } catch {
+    if (HOSTED) { $("#connect").hidden = false; $("#addr").value = base; }
+    else $("#app").hidden = false;
+    msg(LOST);
+  }
+})();
+</script>
+</body>
+</html>
