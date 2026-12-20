@@ -149,6 +149,7 @@ function choose(id) {
 }
 
 /* ---------- list ---------- */
+const QUICK = [["", "No quick gesture"], ["Victory", "✌ Peace sign switches it"], ["Thumb_Up", "👍 Thumb up switches it"], ["Thumb_Down", "👎 Thumb down switches it"], ["Pointing_Up", "☝ Point up switches it"], ["ILoveYou", "🤟 Rock on switches it"]];
 const KIND = {light: "Lights", media_player: "TVs and speakers", switch: "Plugs and switches", fan: "Fans", input_boolean: "Helpers", scene: "Scenes"};
 function options(el, value, none, only) {
   el.textContent = ""; el.add(new Option(none, ""));
@@ -175,13 +176,16 @@ function draw() {
     lab.append("In use", sw);
     const dev = document.createElement("select"); dev.setAttribute("aria-label", `Device for ${it.name}`); options(dev, it.entity, "On screen only");
     dev.onchange = () => { it.entity = dev.value; save(true); draw(); };
+    const ges = document.createElement("select"); ges.setAttribute("aria-label", `Quick gesture for ${it.name}`);
+    for (const [v, t] of QUICK) ges.add(new Option(t, v));
+    ges.value = it.gesture || ""; ges.onchange = () => { it.gesture = ges.value; save(true); };
     const r1 = document.createElement("div"), r2 = document.createElement("div"); r1.className = r2.className = "row"; r1.append(name, lab);
     const b = (t, f) => { const x = document.createElement("button"); x.textContent = t; x.onclick = f; return x; };
     if (it.entity) r2.append(b("Turn on", () => test(it, true)), b("Turn off", () => test(it, false)));
     r2.append(b("Remove", () => {
       const at = items.indexOf(it); items = items.filter(x => x !== it); save(true); draw(); msg(`${it.name} removed`);
     }));
-    c.append(r1, dev, r2); box.append(c);
+    c.append(r1, dev, ges, r2); box.append(c);
   }
   options($("#helper"), helper, "None", ["light", "switch"]);
 }
