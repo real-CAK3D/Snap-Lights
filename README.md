@@ -1,4 +1,4 @@
-# Magic Room
+# Snap Lights
 
 Phone app for a gesture-controlled room. Wave at a webcam, grab a color out of the air, throw it at a lamp.
 

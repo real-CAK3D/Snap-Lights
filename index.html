@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Magic Room</title>
+<title>Snap Lights</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b1512">
 <link rel="manifest" href="manifest.webmanifest">
@@ -46,8 +46,8 @@ a{color:var(--lamp)}
 </head>
 <body>
 <main id="connect" hidden>
-  <h1>Magic Room</h1>
-  <p>Enter the address of the computer running Magic Room. This phone needs to be signed in to the same Tailscale account.</p>
+  <h1>Snap Lights</h1>
+  <p>Enter the address of the computer running Snap Lights. This phone needs to be signed in to the same Tailscale account.</p>
   <form id="cform" class="card">
     <label>Computer address<input id="addr" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://your-pc.your-tailnet.ts.net:8770"></label>
     <button class="main">Connect</button>
@@ -56,7 +56,7 @@ a{color:var(--lamp)}
 </main>
 
 <main id="app" hidden>
-  <h1>Magic Room</h1>
+  <h1>Snap Lights</h1>
   <button id="couchBtn" class="main">Start couch mode</button>
   <p id="couchTxt" style="margin-top:8px"></p>
 
@@ -80,7 +80,7 @@ a{color:var(--lamp)}
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-/* Opened from the Magic Room computer itself: talk to that computer.
+/* Opened from the Snap Lights computer itself: talk to that computer.
    Opened from a website (Vercel): talk to the address saved on this phone. */
 const HOSTED = !location.pathname.startsWith("/app");
 let base = HOSTED ? localStorage.getItem("room.base") || "" : "";
@@ -95,7 +95,7 @@ async function api(path, body) {
 }
 let msgT;
 function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $("#msg").hidden = true, 3200); }
-const LOST = "Can't reach the computer. Check that Magic Room is running and Tailscale is on." + (HOSTED ? " If your browser asks about devices on your local network, choose Allow." : "");
+const LOST = "Can't reach the computer. Check that Snap Lights is running and Tailscale is on." + (HOSTED ? " If your browser asks about devices on your local network, choose Allow." : "");
 
 function take(r, all) {
   helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
