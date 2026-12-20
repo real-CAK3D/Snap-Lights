@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <style>
-:root{--bg:#1b1512;--card:#272019;--line:#43382d;--text:#f6efe4;--dim:#bcae9c;--lamp:#ffc76b;--ink:#241a0d;--bad:#ff9d86;color-scheme:dark}
+:root{--bg:#1b1512;--card:#272019;--line:#43382d;--text:#f6efe4;--dim:#bcae9c;--lamp:#ffc76b;--ink:#241a0d;--bad:#ff9d86;--good:#8fdc9a;--bar:58px;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;
   padding:env(safe-area-inset-top) 0 calc(28px + env(safe-area-inset-bottom))}
@@ -38,30 +38,96 @@ button.main{background:var(--lamp);color:var(--ink);border-color:var(--lamp)}
 .sw input::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;left:3px;top:3px;transition:left .15s}
 .sw input:checked{background:var(--lamp)}
 .sw input:checked::after{left:25px}
-#msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:608px;margin:auto;background:var(--text);color:var(--ink);border-radius:10px;padding:12px 14px;font-weight:600}
+#msg{position:fixed;left:16px;right:16px;bottom:calc(16px + var(--barB,0px) + env(safe-area-inset-bottom));max-width:608px;margin:auto;background:var(--text);color:var(--ink);border-radius:10px;padding:12px 14px;font-weight:600;z-index:20}
 .warn{color:var(--bad)}
 a{color:var(--lamp)}
+
+/* setup */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.roles{display:grid;gap:8px}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.pick{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+.tiles .pick{flex-direction:column;align-items:center;text-align:center;font-weight:600;gap:4px}
+.pick input{position:absolute;opacity:0;pointer-events:none}
+.pick:has(input:checked){border-color:var(--lamp);background:#33281d}
+.pick:has(input:focus-visible){outline:3px solid var(--lamp);outline-offset:2px}
+.pick .ico{font-size:28px;line-height:1}
+.pick b{display:block}
+.pick small{display:block;color:var(--dim);font-size:13px;font-weight:400}
+.roles .pick .box{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid var(--dim);margin-top:1px;display:grid;place-items:center;font-weight:800;color:var(--ink)}
+.roles .pick:has(input:checked) .box{background:var(--lamp);border-color:var(--lamp)}
+.roles .pick:has(input:checked) .box::after{content:"✓"}
+
+/* shell */
+#bar{position:fixed;left:0;right:0;top:0;height:calc(var(--bar) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;background:#120d0a;border-bottom:1px solid var(--line);display:flex;gap:6px;align-items:center;z-index:10}
+#bar .tab{flex:1;min-height:44px;max-width:170px;background:none;border-color:transparent;color:var(--dim);padding:4px 6px;font-size:14px}
+#bar .tab[aria-selected="true"]{background:var(--card);border-color:var(--lamp);color:var(--text)}
+#bar .gear{flex:none;width:auto;margin-left:auto;padding:4px 12px;font-size:14px}
+#bar .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#6d6257;margin-right:6px;vertical-align:1px}
+#bar .dot.live{background:var(--good);box-shadow:0 0 8px var(--good)}
+#bar .dot.bad{background:var(--bad)}
+body.shell{padding-top:calc(var(--bar) + env(safe-area-inset-top) + 4px)}
+body.shell.bottom{padding-top:env(safe-area-inset-top);padding-bottom:calc(var(--bar) + 28px + env(safe-area-inset-bottom));--barB:var(--bar)}
+body.bottom #bar{top:auto;bottom:0;height:calc(var(--bar) + env(safe-area-inset-bottom));padding:0 8px env(safe-area-inset-bottom);border-bottom:0;border-top:1px solid var(--line)}
+.frame{position:fixed;left:0;top:calc(var(--bar) + env(safe-area-inset-top));width:100%;height:calc(100vh - var(--bar) - env(safe-area-inset-top));height:calc(100dvh - var(--bar) - env(safe-area-inset-top));border:0;background:#000;display:block}
+body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bottom));height:calc(100dvh - var(--bar) - env(safe-area-inset-bottom))}
+#camVideo{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:12px;border:1px solid var(--line)}
+#camVideo.mirror{transform:scaleX(-1)}
+#camState{font-weight:600;color:var(--text);font-size:15px}
+#camState.bad{color:var(--bad)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+
+<!-- On the website (Vercel): remember the computer's address, then open Snap Lights from that computer. -->
 <main id="connect" hidden>
   <h1>Snap Lights</h1>
-  <p>Enter the address of the computer running Snap Lights. This phone needs to be signed in to the same Tailscale account.</p>
+  <p>Enter the address of the computer running Snap Lights. This device needs Tailscale switched on, signed in to the same account.</p>
   <form id="cform" class="card">
     <label>Computer address<input id="addr" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://your-pc.your-tailnet.ts.net:8770"></label>
-    <button class="main">Connect</button>
+    <button class="main">Open Snap Lights</button>
     <p id="cerr" class="warn" role="alert" hidden></p>
   </form>
 </main>
+<main id="fwd" hidden>
+  <h1>Snap Lights</h1>
+  <p id="fwdTxt" role="status"></p>
+  <div class="row"><button id="fwdGo" class="main">Open now</button><button id="fwdChange">Change address</button></div>
+  <p style="margin-top:12px">If it doesn't open, check that Tailscale is on and Snap Lights is running on the computer.</p>
+</main>
 
-<main id="app" hidden>
+<!-- First visit on a device: what is it, and what should it do? -->
+<main id="setup" hidden>
+  <h1>Set up this device</h1>
+  <h2>What is this device?</h2>
+  <div class="tiles" role="radiogroup" aria-label="Device type">
+    <label class="pick"><input type="radio" name="dev" value="phone"><span class="ico" aria-hidden="true">📱</span>Phone</label>
+    <label class="pick"><input type="radio" name="dev" value="tablet"><span class="ico" aria-hidden="true">📲</span>Tablet</label>
+    <label class="pick"><input type="radio" name="dev" value="pc"><span class="ico" aria-hidden="true">🖥️</span>Computer</label>
+    <label class="pick"><input type="radio" name="dev" value="laptop"><span class="ico" aria-hidden="true">💻</span>Laptop</label>
+  </div>
+  <h2>What should it do?</h2>
+  <p>Pick one or more. Every device sees the same live room, so you can use several at once.</p>
+  <div class="roles">
+    <label class="pick"><input type="checkbox" name="role" value="remote"><span class="box" aria-hidden="true"></span><span><b>Remote</b><small>Place your lights, pick which devices to use, start couch mode.</small></span></label>
+    <label class="pick"><input type="checkbox" name="role" value="magic"><span class="box" aria-hidden="true"></span><span><b>Magic screen</b><small>The big screen you look at while doing gestures. Lamps light up as you grab and throw.</small></span></label>
+    <label class="pick"><input type="checkbox" name="role" value="room"><span class="box" aria-hidden="true"></span><span><b>Room view</b><small>The live camera with your hands drawn over it, plus all the settings.</small></span></label>
+    <label class="pick"><input type="checkbox" name="role" value="camera"><span class="box" aria-hidden="true"></span><span><b>Camera</b><small>This device's camera watches the room instead of the laptop's. Keep its screen on.</small></span></label>
+  </div>
+  <p id="setErr" class="warn" role="alert" hidden style="margin-top:10px"></p>
+  <button id="setGo" class="main" style="margin-top:16px">Start</button>
+</main>
+
+<nav id="bar" hidden aria-label="Snap Lights"></nav>
+
+<main id="v-remote" hidden>
   <h1>Snap Lights</h1>
   <button id="couchBtn" class="main">Start couch mode</button>
   <p id="couchTxt" style="margin-top:8px"></p>
 
   <h2>Where things are</h2>
-  <p>Drag each dot onto the real thing. The picture is mirrored, like the big screen.</p>
+  <p>Drag each dot onto the real thing. The picture is mirrored, like the big screen. <span id="camNow"></span></p>
   <div id="mapBox"><img id="snap" alt="Your room, seen by the camera"></div>
   <button id="refresh" style="margin-top:10px">Take a new picture</button>
 
@@ -73,19 +139,233 @@ a{color:var(--lamp)}
   <h2>Couch mode helper light</h2>
   <p>Comes on at 45% while couch mode runs, so the camera can see your hands, then goes off. Pick one that shines on your front.</p>
   <select id="helper" aria-label="Couch mode helper light"></select>
-  <button id="change" style="margin-top:24px" hidden>Change computer address</button>
 </main>
+
+<main id="v-camera" hidden>
+  <h1>This device is the camera</h1>
+  <video id="camVideo" muted playsinline aria-label="What this camera sees"></video>
+  <p id="camState" role="status" style="margin-top:10px"></p>
+  <p id="camHint">Turn the device sideways and point it at where you sit. Keep this screen open: if you switch apps or the screen turns off, Snap Lights goes back to the laptop camera.</p>
+  <label>Which camera<select id="camSel"></select></label>
+  <div class="row" style="margin-top:10px"><button id="camToggle" class="main">Stop</button><button id="camTake" hidden>Use this camera anyway</button></div>
+</main>
+<canvas id="camCanvas" hidden></canvas>
+
 <div id="msg" role="status" hidden></div>
 
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-/* Opened from the Snap Lights computer itself: talk to that computer.
-   Opened from a website (Vercel): talk to the address saved on this phone. */
+/* Opened from a website (Vercel): it only remembers the computer's address and sends you there.
+   Opened from the Snap Lights computer (/app/): the full app. */
 const HOSTED = !location.pathname.startsWith("/app");
-let base = HOSTED ? localStorage.getItem("room.base") || "" : "";
-let items = [], devices = [], devStatus = "loading", helper = "", couchEnd = 0, minutes = 5, sel = null, saveT = 0, dirty = false;
+const base = "";
+let msgT;
+function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $("#msg").hidden = true, 3600); }
+const LOST = "Can't reach the computer. Check that Snap Lights is running and Tailscale is on.";
 
+/* ================= website: remember the address, then go ================= */
+function hosted() {
+  const saved = localStorage.getItem("room.base") || "";
+  const go = () => location.assign(saved + "/app/");
+  if (saved && !new URLSearchParams(location.search).has("change")) {
+    $("#fwd").hidden = false;
+    $("#fwdTxt").textContent = `Opening Snap Lights on ${new URL(saved).hostname.split(".")[0]}…`;
+    const t = setTimeout(go, 1200);
+    $("#fwdGo").onclick = go;
+    $("#fwdChange").onclick = () => { clearTimeout(t); $("#fwd").hidden = true; $("#connect").hidden = false; $("#addr").value = saved; $("#addr").focus(); };
+    return;
+  }
+  $("#connect").hidden = false; $("#addr").value = saved;
+  $("#cform").onsubmit = e => {
+    e.preventDefault();
+    let u; try { u = new URL($("#addr").value.trim().replace(/^(?!https?:)/i, "https://")); } catch { u = null; }
+    if (!u || u.protocol !== "https:") { $("#cerr").textContent = "That isn't a secure web address. It should start with https://"; $("#cerr").hidden = false; return; }
+    localStorage.setItem("room.base", u.origin);
+    location.assign(u.origin + "/app/");
+  };
+}
+
+/* ================= setup: device type and roles ================= */
+const DEV_NAME = {phone: "Phone", tablet: "Tablet", pc: "Computer", laptop: "Laptop"};
+const DEFAULT_ROLES = {phone: ["remote"], tablet: ["remote", "magic"], pc: ["room"], laptop: ["magic"]};
+const ROLE_NAME = {remote: "Remote", magic: "Magic screen", room: "Room view", camera: "Camera"};
+const ORDER = ["remote", "magic", "room", "camera"];
+let setup = null;
+try { setup = JSON.parse(localStorage.getItem("sl.setup") || "null"); } catch {}
+const touchy = () => ["phone", "tablet"].includes(setup?.device);
+
+function guessDevice() {
+  const ua = navigator.userAgent;
+  if (/iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua))) return "tablet";
+  if (/Mobi|iPhone|Android/i.test(ua)) return "phone";
+  return "pc";
+}
+function showSetup() {
+  for (const id of ["v-remote", "v-camera", "bar"]) $("#" + id).hidden = true;
+  document.querySelectorAll(".frame").forEach(f => f.hidden = true);
+  document.body.className = "";
+  $("#setup").hidden = false;
+  const dev = setup?.device || guessDevice();
+  document.querySelector(`input[name=dev][value=${dev}]`).checked = true;
+  const roles = setup?.roles || DEFAULT_ROLES[dev];
+  document.querySelectorAll("input[name=role]").forEach(b => b.checked = roles.includes(b.value));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("input[name=dev]").forEach(r => r.onchange = () => {
+  if (setup) return;                       // first time only: suggest roles for the device type
+  const roles = DEFAULT_ROLES[r.value];
+  document.querySelectorAll("input[name=role]").forEach(b => b.checked = roles.includes(b.value));
+});
+$("#setGo").onclick = () => {
+  const device = document.querySelector("input[name=dev]:checked")?.value;
+  const roles = [...document.querySelectorAll("input[name=role]:checked")].map(b => b.value);
+  if (!roles.length) { $("#setErr").textContent = "Pick at least one thing for this device to do."; $("#setErr").hidden = false; return; }
+  if (roles.includes("camera") && !navigator.mediaDevices?.getUserMedia) { $("#setErr").textContent = "This browser can't share its camera from this page."; $("#setErr").hidden = false; return; }
+  $("#setErr").hidden = true;
+  setup = {device, roles, cam: setup?.cam || ""};
+  localStorage.setItem("sl.setup", JSON.stringify(setup));
+  $("#setup").hidden = true;
+  startShell();
+};
+
+/* ================= shell: tabs for each role ================= */
+let current = null, remoteOpen = false;
+function startShell() {
+  const roles = ORDER.filter(r => setup.roles.includes(r));
+  document.body.className = "shell" + (touchy() ? " bottom" : "");
+  const bar = $("#bar"); bar.textContent = ""; bar.hidden = false;
+  bar.setAttribute("role", "tablist");
+  for (const r of roles) {
+    const b = document.createElement("button"); b.className = "tab"; b.dataset.role = r; b.setAttribute("role", "tab");
+    if (r === "camera") { const d = document.createElement("span"); d.className = "dot"; d.id = "camDot"; b.append(d); }
+    b.append(ROLE_NAME[r]); b.onclick = () => show(r); bar.append(b);
+  }
+  const g = document.createElement("button"); g.className = "gear"; g.textContent = "⚙ Setup";
+  g.setAttribute("aria-label", `Change what this ${DEV_NAME[setup.device].toLowerCase()} does`);
+  g.onclick = () => { camStop(true); showSetup(); };
+  bar.append(g);
+  if (roles.includes("camera")) camStart(); else camStop(true);
+  const keep = roles.includes(current) ? current : roles.find(r => r !== "camera") || roles[0];
+  current = null; show(keep);
+}
+const FRAME_SRC = {magic: "/magic", room: "/"};
+function show(role) {
+  current = role;
+  document.querySelectorAll("#bar .tab").forEach(t => t.setAttribute("aria-selected", t.dataset.role === role));
+  $("#v-remote").hidden = role !== "remote";
+  $("#v-camera").hidden = role !== "camera";
+  for (const [r, src] of Object.entries(FRAME_SRC)) {
+    let f = document.getElementById("f-" + r);
+    if (role === r && !f) {               // made the first time it's shown, then kept running
+      f = document.createElement("iframe"); f.id = "f-" + r; f.className = "frame"; f.src = src;
+      f.title = ROLE_NAME[r]; f.allow = "fullscreen"; document.body.append(f);
+    }
+    if (f) f.hidden = role !== r || !setup.roles.includes(r);
+    if (f && !setup.roles.includes(r)) f.remove();
+  }
+  if (role === "remote" && !remoteOpen) { remoteOpen = true; openRemote(); }
+}
+
+/* ================= camera role ================= */
+const CAM = {on: false, stream: null, inflight: 0, sent: 0, bytes: 0, t: 0, take: false, wake: null,
+  id: sessionStorage.getItem("sl.camId") || Math.random().toString(36).slice(2, 12)};
+sessionStorage.setItem("sl.camId", CAM.id);
+const video = $("#camVideo"), canvas = $("#camCanvas"), ctx = canvas.getContext("2d");
+function camState(t, bad) { $("#camState").textContent = t; $("#camState").classList.toggle("bad", !!bad); const d = $("#camDot"); if (d) d.className = "dot" + (bad ? " bad" : CAM.on ? " live" : ""); }
+async function camStart() {
+  camStop(false);
+  const pick = setup.cam || (touchy() ? "environment" : "user");
+  const v = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}};
+  if (pick === "user" || pick === "environment") v.facingMode = pick; else v.deviceId = {exact: pick};
+  camState("Starting the camera…");
+  try { CAM.stream = await navigator.mediaDevices.getUserMedia({video: v, audio: false}); }
+  catch (e) {
+    camState(e.name === "NotAllowedError" ? "The camera was blocked. Allow the camera for this page in your browser's site settings, then press Start."
+      : e.name === "OverconstrainedError" ? "That camera isn't available. Pick another one." : "Couldn't open the camera. Another app may be using it.", true);
+    $("#camToggle").textContent = "Start"; fillCams(); return;
+  }
+  video.srcObject = CAM.stream; video.play().catch(() => {});
+  const s = CAM.stream.getVideoTracks()[0].getSettings();
+  video.classList.toggle("mirror", s.facingMode ? s.facingMode === "user" : !touchy());
+  CAM.on = true; CAM.sent = CAM.bytes = 0; CAM.t = performance.now();
+  $("#camToggle").textContent = "Stop"; $("#camTake").hidden = true;
+  camState("Connecting…"); wakeOn(); fillCams(); tick();
+}
+function camStop(tell) {
+  if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
+  const was = CAM.on; CAM.on = false; CAM.stream = null; video.srcObject = null;
+  if (CAM.wake) { CAM.wake.release().catch(() => {}); CAM.wake = null; }
+  $("#camToggle").textContent = "Start";
+  if (tell && was) fetch("/cam/stop", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json", "X-Gesture": "1"}, body: JSON.stringify({id: CAM.id})}).catch(() => {});
+}
+function tick() {
+  if (!CAM.on) return;
+  setTimeout(tick, 45);                     // about 20 pictures a second, at most 2 on the way
+  if (CAM.inflight >= 2 || document.hidden || video.readyState < 2 || !video.videoWidth) return;
+  const w = Math.min(1280, video.videoWidth), h = Math.round(video.videoHeight * w / video.videoWidth);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  ctx.drawImage(video, 0, 0, w, h);
+  CAM.inflight++;
+  encode(async b => {
+    try {
+      if (!b || !CAM.on) return;
+      const hd = {"Content-Type": "image/jpeg", "X-Gesture": "1", "X-Cam-Id": CAM.id, "X-Cam-Name": DEV_NAME[setup.device]};
+      if (CAM.take) hd["X-Cam-Take"] = "1";
+      const r = await fetch("/cam", {method: "POST", headers: hd, body: b});
+      if (r.status === 409) {
+        const j = await r.json().catch(() => ({}));
+        camStop(false); camState(`${j.name || "Another device"} is the camera right now.`, true);
+        $("#camTake").hidden = false; return;
+      }
+      if (!r.ok) throw new Error(r.status);
+      CAM.take = false; CAM.sent++; CAM.bytes += b.size;
+    } catch { if (CAM.on) camState(LOST, true); }
+    finally { CAM.inflight--; }
+  });
+}
+/* Turn the picture into a JPEG. The background encoder is best, but some browsers hold it
+   back; if it's slow, switch to the direct one, which is quick for a picture this size. */
+let slowBlob = false;
+function encode(done) {
+  if (slowBlob) {
+    const u = canvas.toDataURL("image/jpeg", .75), bin = atob(u.slice(u.indexOf(",") + 1));
+    const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return done(new Blob([a], {type: "image/jpeg"}));
+  }
+  const t = performance.now();
+  canvas.toBlob(b => { if (performance.now() - t > 250) slowBlob = true; done(b); }, "image/jpeg", .75);
+}
+setInterval(() => {
+  if (!CAM.on) return;
+  const sec = (performance.now() - CAM.t) / 1000; if (sec < 1) return;
+  const fps = CAM.sent / sec, kb = CAM.sent ? CAM.bytes / CAM.sent / 1024 : 0;
+  if (document.hidden) return;
+  if (CAM.sent) camState(`Watching the room: ${fps.toFixed(0)} pictures a second (${video.videoWidth}×${video.videoHeight}, ${kb.toFixed(0)} KB each).`);
+  if (video.videoHeight > video.videoWidth) camState("Turn the device sideways: the tracker works best with a wide picture.", true);
+  CAM.sent = CAM.bytes = 0; CAM.t = performance.now();
+}, 2000);
+async function wakeOn() {
+  try { if ("wakeLock" in navigator && !document.hidden) CAM.wake = await navigator.wakeLock.request("screen"); } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && CAM.on) { wakeOn(); CAM.t = performance.now(); CAM.sent = 0; } });
+addEventListener("pagehide", () => camStop(true));
+async function fillCams() {
+  const sel = $("#camSel"); sel.textContent = "";
+  if (touchy()) { sel.add(new Option("Back camera", "environment")); sel.add(new Option("Front camera", "user")); }
+  else sel.add(new Option("Default camera", "user"));
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput" && d.deviceId);
+    cams.forEach((d, i) => sel.add(new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
+  } catch {}
+  sel.value = setup.cam || (touchy() ? "environment" : "user");
+}
+$("#camSel").onchange = e => { setup.cam = e.target.value; localStorage.setItem("sl.setup", JSON.stringify(setup)); camStart(); };
+$("#camToggle").onclick = () => { if (CAM.on) { camStop(true); camState("Stopped. Snap Lights is using the laptop camera."); } else camStart(); };
+$("#camTake").onclick = () => { CAM.take = true; camStart(); };
+
+/* ================= remote role ================= */
+let items = [], devices = [], devStatus = "loading", helper = "", couchEnd = 0, minutes = 5, sel = null, saveT = 0, dirty = false;
 async function api(path, body) {
   const r = await fetch(base + path, body === undefined ? {} : {method: "POST",
     headers: {"Content-Type": "application/json", "X-Gesture": "1"}, body: JSON.stringify(body)});
@@ -93,12 +373,9 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || `error ${r.status}`), {code: r.status});
   return j;
 }
-let msgT;
-function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $("#msg").hidden = true, 3200); }
-const LOST = "Can't reach the computer. Check that Snap Lights is running and Tailscale is on." + (HOSTED ? " If your browser asks about devices on your local network, choose Allow." : "");
-
 function take(r, all) {
   helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
+  if (r.cam) $("#camNow").textContent = `Camera: ${r.cam.src === "browser" ? r.cam.name : "the laptop"}.`;
   if (all) { items = r.items; draw(); }
   showCouch();
 }
@@ -112,7 +389,6 @@ setInterval(showCouch, 1000);
 $("#couchBtn").onclick = async () => {
   try { take(await api("/couch", {on: couchEnd < Date.now()})); } catch { msg(LOST); }
 };
-
 function save(now) {
   dirty = true; clearTimeout(saveT);
   saveT = setTimeout(async () => {
@@ -120,7 +396,6 @@ function save(now) {
   }, now ? 0 : 500);
 }
 
-/* ---------- picture with draggable dots ---------- */
 function picture() { $("#snap").src = `${base}/snap?${Date.now()}`; }
 $("#refresh").onclick = picture;
 $("#snap").onerror = () => msg("No camera picture right now");
@@ -147,8 +422,6 @@ function choose(id) {
   sel = id;
   for (const it of items) { it.pin?.classList.toggle("sel", it.id === id); it.card?.classList.toggle("sel", it.id === id); }
 }
-
-/* ---------- list ---------- */
 const QUICK = [["", "No quick gesture"], ["Victory", "✌ Peace sign switches it"], ["Thumb_Up", "👍 Thumb up switches it"], ["Thumb_Down", "👎 Thumb down switches it"], ["Pointing_Up", "☝ Point up switches it"], ["ILoveYou", "🤟 Rock on switches it"]];
 const KIND = {light: "Lights", media_player: "TVs and speakers", switch: "Plugs and switches", fan: "Fans", input_boolean: "Helpers", scene: "Scenes"};
 function options(el, value, none, only) {
@@ -182,9 +455,7 @@ function draw() {
     const r1 = document.createElement("div"), r2 = document.createElement("div"); r1.className = r2.className = "row"; r1.append(name, lab);
     const b = (t, f) => { const x = document.createElement("button"); x.textContent = t; x.onclick = f; return x; };
     if (it.entity) r2.append(b("Turn on", () => test(it, true)), b("Turn off", () => test(it, false)));
-    r2.append(b("Remove", () => {
-      const at = items.indexOf(it); items = items.filter(x => x !== it); save(true); draw(); msg(`${it.name} removed`);
-    }));
+    r2.append(b("Remove", () => { items = items.filter(x => x !== it); save(true); draw(); msg(`${it.name} removed`); }));
     c.append(r1, dev, ges, r2); box.append(c);
   }
   options($("#helper"), helper, "None", ["light", "switch"]);
@@ -194,12 +465,11 @@ async function test(it, on) {
   catch (e) { msg(e.code === 409 ? `${it.name} isn't in use. Flip its switch first` : e.code === 503 ? "Home Assistant isn't connected yet" : e.code ? "That didn't work" : LOST); }
 }
 $("#add").onclick = () => {
-  const it = {id: Math.random().toString(36).slice(2, 10), name: `Lamp ${items.length + 1}`, x: .5, y: .5, entity: "", enabled: true};
   if (items.length >= 24) return msg("That's the limit: 24 things");
+  const it = {id: Math.random().toString(36).slice(2, 10), name: `Lamp ${items.length + 1}`, x: .5, y: .5, entity: "", enabled: true};
   items.push(it); sel = it.id; save(true); draw(); it.card.scrollIntoView({block: "center"});
 };
 $("#helper").onchange = async e => { try { take(await api("/room", {helper: e.target.value})); msg("Saved"); } catch { msg(LOST); } };
-
 const DEV = {
   ok: "Pick the real device behind each one.",
   no_token: "Home Assistant isn't connected, so these only light up on screen. Save a long-lived access token as ha_token.txt in the gesture-poc folder on the computer, then reopen this page.",
@@ -211,34 +481,18 @@ async function loadDevices() {
   $("#devMsg").textContent = DEV[devStatus] || `Home Assistant returned an error (${devStatus}).`;
   $("#devMsg").classList.toggle("warn", devStatus !== "ok"); draw();
 }
-
-/* ---------- start ---------- */
-async function open() {
-  const r = await api("/room");
-  $("#connect").hidden = true; $("#app").hidden = false; $("#change").hidden = !HOSTED;
-  take(r, true); picture(); loadDevices();
+async function openRemote() {
+  try { take(await api("/room"), true); picture(); loadDevices(); } catch { msg(LOST); }
 }
-$("#cform").onsubmit = async e => {
-  e.preventDefault();
-  let u; try { u = new URL($("#addr").value.trim().replace(/^(?!https?:)/i, "https://")); } catch { u = null; }
-  const err = t => { $("#cerr").textContent = t; $("#cerr").hidden = false; };
-  if (!u || u.protocol !== "https:") return err("That isn't a secure web address. It should start with https://");
-  base = u.origin;
-  try { await open(); localStorage.setItem("room.base", base); } catch { base = ""; err(LOST); }
-};
-$("#change").onclick = () => { localStorage.removeItem("room.base"); location.reload(); };
 setInterval(async () => {          // keep the timer right when a wave starts couch mode
-  if (document.hidden || $("#app").hidden) return;
+  if (document.hidden || $("#v-remote").hidden) return;
   try { const r = await api("/room"); if (!dirty) take(r); } catch {}
 }, 4000);
-(async () => {
-  if (HOSTED && !base) { $("#connect").hidden = false; return; }
-  try { await open(); } catch {
-    if (HOSTED) { $("#connect").hidden = false; $("#addr").value = base; }
-    else $("#app").hidden = false;
-    msg(LOST);
-  }
-})();
+
+/* ================= start ================= */
+if (HOSTED) hosted();
+else if (setup?.roles?.length && DEV_NAME[setup.device]) startShell();
+else showSetup();
 </script>
 </body>
 </html>
