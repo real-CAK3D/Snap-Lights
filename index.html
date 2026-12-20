@@ -95,7 +95,7 @@ async function api(path, body) {
 }
 let msgT;
 function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTimeout(msgT); msgT = setTimeout(() => $("#msg").hidden = true, 3200); }
-const LOST = "Can't reach the computer. Check that Magic Room is running and Tailscale is on.";
+const LOST = "Can't reach the computer. Check that Magic Room is running and Tailscale is on." + (HOSTED ? " If your browser asks about devices on your local network, choose Allow." : "");
 
 function take(r, all) {
   helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
