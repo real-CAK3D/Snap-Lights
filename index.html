@@ -413,12 +413,14 @@ const HM = window.SnapMap ? SnapMap($("#houseMap"), {onChange: () => saveMap(), 
 function saveMap(now) {
   dirty = true; clearTimeout(saveT);
   saveT = setTimeout(async () => {
-    try { const r = await api("/room", {items: items.map(strip), map: house}); dirty = false; house = r.map; }
+    house = HM.map;                         // the map you are editing is the one that gets saved
+    try { await api("/room", {items: items.map(strip), map: house, positions: true}); dirty = false; }
     catch (e) { msg(e.code ? "That change couldn't be saved" : LOST); }
   }, now ? 0 : 300);
   mapHint(); unplaced();
 }
 const strip = ({pin, card, ...rest}) => rest;
+const roomKey = ({pin, card, sx, sy, ...rest}) => rest;
 function mapHint() {
   if (!house) return;
   const left = items.filter(i => i.mx == null).length;
@@ -471,7 +473,8 @@ function setEdit(on) {
 $("#mapEdit").onclick = () => setEdit(!HM.edit);
 const nid = () => Math.random().toString(36).slice(2, 10);
 $("#addRoom").onclick = () => {
-  const r = {id: nid(), name: `Room ${house.rooms.length + 1}`, x: .5, y: .5, w: Math.min(4, house.w - .5), h: Math.min(3, house.h - .5)};
+  const k = house.rooms.length % 5, w = Math.min(4, house.w - .5), h = Math.min(3, house.h - .5);   // step each new room so they don't stack
+  const r = {id: nid(), name: `Room ${house.rooms.length + 1}`, x: Math.min(house.w - w, .5 + k), y: Math.min(house.h - h, .5 + k * .75), w, h};
   house.rooms.push(r); HM.set(house, items, HM.lamps); HM.select("room", r); saveMap(true);
 };
 $("#putCam").onclick = () => { house.camera = house.camera || {x: house.w / 2, y: .75, dir: 180}; HM.set(house, items, HM.lamps); HM.select("camera", house.camera); saveMap(true); };
@@ -484,7 +487,9 @@ for (const k of ["W", "H"]) $("#map" + k).onchange = e => {
 function take(r, all) {
   helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
   if (r.cam) $("#camNow").textContent = `Camera: ${r.cam.src === "browser" ? r.cam.name : "the laptop"}.`;
-  if (all) { items = r.items; draw(); }
+  // refresh the list from the computer unless you're in the middle of changing it here
+  const busy = dirty || HM?.edit || $("#list").contains(document.activeElement);
+  if (all || (!busy && JSON.stringify(r.items.map(roomKey)) !== JSON.stringify(items.map(roomKey)))) { items = r.items; draw(); }
   if (HM && r.map && (all || (!HM.edit && !dirty))) { house = r.map; HM.set(house, items, r.lamps, r.fov); mapHint(); unplaced(); }
   else if (HM && r.lamps) { HM.lamps = r.lamps; HM.draw(); }
   showCouch();
