@@ -41,6 +41,8 @@ button.main{background:var(--lamp);color:var(--ink);border-color:var(--lamp)}
 #msg{position:fixed;left:16px;right:16px;bottom:calc(16px + var(--barB,0px) + env(safe-area-inset-bottom));max-width:608px;margin:auto;background:var(--text);color:var(--ink);border-radius:10px;padding:12px 14px;font-weight:600;z-index:20}
 .warn{color:var(--bad)}
 a{color:var(--lamp)}
+a.big{display:grid;gap:2px;place-items:center;text-align:center;text-decoration:none;background:var(--lamp);color:var(--ink);border-radius:14px;padding:22px 16px;font-size:20px}
+a.big small{font-size:14px;opacity:.8;word-break:break-all}
 
 /* setup */
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -93,7 +95,8 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
 <main id="fwd" hidden>
   <h1>Snap Lights</h1>
   <p id="fwdTxt" role="status"></p>
-  <div class="row"><button id="fwdGo" class="main">Open now</button><button id="fwdChange">Change address</button></div>
+  <a id="fwdGo" class="big" href="#"><b>Open Snap Lights</b><small id="fwdHost"></small></a>
+  <button id="fwdChange" style="margin-top:10px">Use a different computer</button>
   <p style="margin-top:12px">If it doesn't open, check that Tailscale is on and Snap Lights is running on the computer.</p>
 </main>
 
@@ -165,15 +168,16 @@ function msg(t) { $("#msg").textContent = t; $("#msg").hidden = false; clearTime
 const LOST = "Can't reach the computer. Check that Snap Lights is running and Tailscale is on.";
 
 /* ================= website: remember the address, then go ================= */
+const HOME = "https://nukebox.tailac984b.ts.net:8770";   // the NukeBox, reachable only from the owner's Tailscale devices
 function hosted() {
   const saved = localStorage.getItem("room.base") || "";
-  const go = () => location.assign(saved + "/app/");
-  if (saved && !new URLSearchParams(location.search).has("change")) {
+  const addr = saved || HOME;
+  if (addr && !new URLSearchParams(location.search).has("change")) {
     $("#fwd").hidden = false;
-    $("#fwdTxt").textContent = `Opening Snap Lights on ${new URL(saved).hostname.split(".")[0]}…`;
-    const t = setTimeout(go, 1200);
-    $("#fwdGo").onclick = go;
-    $("#fwdChange").onclick = () => { clearTimeout(t); $("#fwd").hidden = true; $("#connect").hidden = false; $("#addr").value = saved; $("#addr").focus(); };
+    $("#fwdGo").href = addr + "/app/";
+    $("#fwdHost").textContent = new URL(addr).hostname.split(".")[0];
+    $("#fwdTxt").textContent = "Tap to open. This device needs Tailscale switched on.";
+    $("#fwdChange").onclick = () => { $("#fwd").hidden = true; $("#connect").hidden = false; $("#addr").value = addr; $("#addr").focus(); };
     return;
   }
   $("#connect").hidden = false; $("#addr").value = saved;
