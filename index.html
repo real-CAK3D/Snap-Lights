@@ -136,6 +136,7 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
 
   <h2>Lights, TV and the rest</h2>
   <p id="devMsg" role="status">Looking for your devices…</p>
+  <a id="haGo" class="big" href="/ha/connect" hidden style="margin-bottom:12px;padding:14px;font-size:17px"><b>Connect Home Assistant</b><small>Sign in to Home Assistant, then you come straight back here</small></a>
   <div id="list"></div>
   <button id="add">Add something</button>
 
@@ -476,14 +477,15 @@ $("#add").onclick = () => {
 $("#helper").onchange = async e => { try { take(await api("/room", {helper: e.target.value})); msg("Saved"); } catch { msg(LOST); } };
 const DEV = {
   ok: "Pick the real device behind each one.",
-  no_token: "Home Assistant isn't connected, so these only light up on screen. Save a long-lived access token as ha_token.txt in the gesture-poc folder on the computer, then reopen this page.",
-  bad_token: "Home Assistant refused the saved token. Make a new one and save it again.",
+  no_token: "Home Assistant isn't connected yet, so these only light up on screen.",
+  bad_token: "Home Assistant refused the sign-in. Connect it again.",
   unreachable: "Home Assistant isn't answering. Check that it is running."
 };
 async function loadDevices() {
   try { const r = await api("/devices"); devices = r.devices; devStatus = r.status; } catch { devStatus = "unreachable"; }
   $("#devMsg").textContent = DEV[devStatus] || `Home Assistant returned an error (${devStatus}).`;
-  $("#devMsg").classList.toggle("warn", devStatus !== "ok"); draw();
+  $("#devMsg").classList.toggle("warn", devStatus !== "ok");
+  $("#haGo").hidden = !["no_token", "bad_token"].includes(devStatus); draw();
 }
 async function openRemote() {
   try { take(await api("/room"), true); picture(); loadDevices(); } catch { msg(LOST); }
@@ -493,7 +495,40 @@ setInterval(async () => {          // keep the timer right when a wave starts co
   try { const r = await api("/room"); if (!dirty) take(r); } catch {}
 }, 4000);
 
+/* ================= check-in: tells the computer what this page is showing ================= */
+const ERRS = [];
+function noteErr(where, e) { ERRS.push(`${where}: ${String(e?.message || e?.reason?.message || e?.reason || e).slice(0, 200)}`); ERRS.splice(0, ERRS.length - 6); }
+addEventListener("error", e => noteErr("page", e));
+addEventListener("unhandledrejection", e => noteErr("page", e));
+const PAGE_ID = Math.random().toString(36).slice(2, 12);
+function hello() {
+  if (HOSTED || document.hidden) return;
+  const views = {};
+  for (const r of ["magic", "room"]) {
+    const f = document.getElementById("f-" + r);
+    try { if (f) views[r] = (f.hidden ? "[hidden] " : "") + f.contentDocument.body.innerText.replace(/\s+/g, " ").slice(0, 300); } catch (e) { views[r] = "unreadable"; }
+  }
+  const body = {id: PAGE_ID, device: setup?.device || "", roles: setup?.roles || [], tab: $("#setup").hidden ? current : "setup",
+    size: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, views, errors: ERRS, ua: navigator.userAgent.slice(0, 160),
+    cam: setup?.roles?.includes("camera") ? {on: CAM.on, state: $("#camState").textContent, slow: slowBlob, w: video.videoWidth, h: video.videoHeight} : null};
+  fetch("/hello", {method: "POST", headers: {"Content-Type": "application/json", "X-Gesture": "1"}, body: JSON.stringify(body)})
+    .then(r => r.json()).then(j => {           // a newer version is on the computer: load it
+      if (!j.ver) return;
+      if (!hello.ver) hello.ver = j.ver;
+      else if (j.ver !== hello.ver && !dirty) { camStop(true); location.reload(); }
+    }).catch(() => {});
+}
+setInterval(hello, 3000); setTimeout(hello, 800);
+document.addEventListener("load", e => {        // catch errors inside the embedded views too
+  if (e.target.tagName === "IFRAME") try { e.target.contentWindow.addEventListener("error", x => noteErr(e.target.id, x)); } catch {}
+}, true);
+
 /* ================= start ================= */
+{ const ha = new URLSearchParams(location.search).get("ha");
+  if (ha && !HOSTED) { history.replaceState(null, "", location.pathname);
+    setTimeout(() => msg(ha === "ok" ? "Home Assistant is connected. Pick the real device behind each light." : "Home Assistant didn't connect. Try again."), 400);
+    if (setup && !setup.roles.includes("remote")) { setup.roles.unshift("remote"); localStorage.setItem("sl.setup", JSON.stringify(setup)); }
+    current = "remote"; } }
 if (HOSTED) hosted();
 else if (setup?.roles?.length && DEV_NAME[setup.device]) startShell();
 else showSetup();
