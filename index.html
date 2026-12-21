@@ -22,7 +22,12 @@ button{background:var(--card);cursor:pointer;font-weight:600}
 button:active{background:#362c22}
 :focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
 button.main{background:var(--lamp);color:var(--ink);border-color:var(--lamp)}
-#mapBox{position:relative;width:100%;aspect-ratio:16/9;background:#0d0a08;border-radius:12px;overflow:hidden;border:1px solid var(--line);touch-action:none}
+#mapBox{position:relative;width:100%;aspect-ratio:16/9;background:#0d0a08;border-radius:12px;overflow:hidden;border:1px solid var(--line);touch-action:pan-y}
+.housemap{display:block;width:100%;max-height:70vh;border-radius:12px;border:1px solid var(--line);background:#0d0a08;user-select:none}
+.housemap.editing{border-color:var(--lamp)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips button{width:auto;min-height:40px;font-size:14px}
+summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;display:flex;align-items:center}
 #snap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(1.15);pointer-events:none}
 .pin{position:absolute;width:48px;height:48px;min-height:0;margin:-24px 0 0 -24px;padding:0;background:none;border:0;touch-action:none;cursor:grab}
 .pin i{position:absolute;inset:9px;border-radius:50%;background:var(--lamp);border:3px solid var(--ink);box-shadow:0 0 0 2px var(--lamp)}
@@ -116,7 +121,7 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
   <div class="roles">
     <label class="pick"><input type="radio" name="role" value="remote"><span class="box" aria-hidden="true"></span><span><b>Remote</b><small>Place your lights, pick which devices to use, start couch mode.</small></span></label>
     <label class="pick"><input type="radio" name="role" value="magic"><span class="box" aria-hidden="true"></span><span><b>Magic screen</b><small>The big screen you look at while doing gestures. Lamps light up as you grab and throw.</small></span></label>
-    <label class="pick"><input type="radio" name="role" value="room"><span class="box" aria-hidden="true"></span><span><b>Room view</b><small>The live camera with your hands drawn over it, plus all the settings.</small></span></label>
+    <label class="pick"><input type="radio" name="role" value="room"><span class="box" aria-hidden="true"></span><span><b>House map</b><small>Your house from above: which lights are on, what the camera sees, what just happened.</small></span></label>
   </div>
   <h2>Camera</h2>
   <div class="roles">
@@ -133,10 +138,24 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
   <button id="couchBtn" class="main">Start couch mode</button>
   <p id="couchTxt" style="margin-top:8px"></p>
 
-  <h2>Where things are</h2>
-  <p>Drag each dot onto the real thing. The picture is mirrored, like the big screen. <span id="camNow"></span></p>
-  <div id="mapBox"><img id="snap" alt="Your room, seen by the camera"></div>
-  <button id="refresh" style="margin-top:10px">Take a new picture</button>
+  <h2>Your house</h2>
+  <p id="mapHint" role="status"></p>
+  <svg id="houseMap" class="housemap" role="img" aria-label="Map of your house"></svg>
+  <button id="mapEdit" class="main" style="margin-top:10px">Edit the map</button>
+  <div id="mapTools" hidden>
+    <div class="row" style="margin-top:10px"><button id="addRoom">Add a room</button><button id="putCam">Place the camera</button><button id="putSeat">Place your seat</button></div>
+    <div id="mapSel" class="card" style="margin-top:10px" hidden></div>
+    <div id="unplaced" class="chips"></div>
+    <div class="row" style="margin-top:10px">
+      <label>House width (m)<input id="mapW" type="number" min="3" max="60" step="1" inputmode="numeric"></label>
+      <label>House length (m)<input id="mapH" type="number" min="3" max="60" step="1" inputmode="numeric"></label>
+    </div>
+  </div>
+  <details style="margin-top:14px"><summary>Fine-tune on the camera picture</summary>
+    <p style="margin-top:8px">Only used for things that aren't on the map yet. Drag each dot onto the real thing. <span id="camNow"></span></p>
+    <div id="mapBox"><img id="snap" alt="Your room, seen by the camera"></div>
+    <button id="refresh" style="margin-top:10px">Take a new picture</button>
+  </details>
 
   <h2>Lights, TV and the rest</h2>
   <p id="devMsg" role="status">Looking for your devices…</p>
@@ -158,6 +177,7 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
   <div class="row" style="margin-top:10px"><button id="camToggle" class="main">Stop</button><button id="camTake" hidden>Use this camera anyway</button></div>
 </main>
 <canvas id="camCanvas" hidden></canvas>
+<script src="map.js"></script>
 
 <div id="msg" role="status" hidden></div>
 
@@ -198,7 +218,7 @@ function hosted() {
 /* ================= setup: device type and roles ================= */
 const DEV_NAME = {phone: "Phone", tablet: "Tablet", pc: "Computer", laptop: "Laptop"};
 const DEFAULT_ROLES = {phone: ["remote"], tablet: ["magic"], pc: ["room"], laptop: ["magic"]};
-const ROLE_NAME = {remote: "Remote", magic: "Magic", room: "Room", camera: "Camera"};
+const ROLE_NAME = {remote: "Remote", magic: "Magic", room: "House", camera: "Camera"};
 const ORDER = ["remote", "magic", "room", "camera"];
 let setup = null;
 try { setup = JSON.parse(localStorage.getItem("sl.setup") || "null"); } catch {}
@@ -261,7 +281,7 @@ function startShell() {
   const keep = roles.includes(current) ? current : setup.roles.find(r => r !== "camera") || "remote";
   current = null; show(keep); wakeOn();
 }
-const FRAME_SRC = {magic: "/magic", room: "/"};
+const FRAME_SRC = {magic: "/magic", room: "/house"};
 function show(role) {
   current = role;
   document.querySelectorAll("#bar .tab").forEach(t => t.setAttribute("aria-selected", t.dataset.role === role));
@@ -387,10 +407,86 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || `error ${r.status}`), {code: r.status});
   return j;
 }
+/* ---------- house map ---------- */
+let house = null;
+const HM = window.SnapMap ? SnapMap($("#houseMap"), {onChange: () => saveMap(), onSelect: showSel}) : null;
+function saveMap(now) {
+  dirty = true; clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try { const r = await api("/room", {items: items.map(strip), map: house}); dirty = false; house = r.map; }
+    catch (e) { msg(e.code ? "That change couldn't be saved" : LOST); }
+  }, now ? 0 : 300);
+  mapHint(); unplaced();
+}
+const strip = ({pin, card, ...rest}) => rest;
+function mapHint() {
+  if (!house) return;
+  const left = items.filter(i => i.mx == null).length;
+  $("#mapHint").textContent = !house.camera ? "Make a rough map so gestures reach the right light. Tap Edit the map, then Place the camera where the laptop sits."
+    : !house.seat ? "Now place your seat where you usually sit. Lights to your left will be on the left of the big screen."
+    : left ? `Put each light and TV roughly where it is: ${left} still to place.`
+    : "All set. From your seat, reach toward a light and Snap Lights picks it.";
+}
+function unplaced() {
+  const box = $("#unplaced"); box.textContent = "";
+  for (const it of items.filter(i => i.mx == null)) {
+    const b = document.createElement("button"); b.textContent = `+ Put ${it.name} on the map`;
+    b.onclick = () => {                  // drop it near the middle, next to anything already there
+      const k = items.filter(i => i.mx != null).length, a = k * 2.4;
+      it.mx = Math.round((house.w / 2 + Math.cos(a) * Math.min(2, k * .8)) * 4) / 4;
+      it.my = Math.round((house.h / 2 + Math.sin(a) * Math.min(2, k * .8)) * 4) / 4;
+      HM.set(house, items, HM.lamps); HM.select("item", it); saveMap(true);
+    };
+    box.append(b);
+  }
+}
+function showSel(sel) {
+  const box = $("#mapSel"); box.textContent = ""; box.hidden = !sel || !HM.edit;
+  if (!sel) return;
+  const o = sel.obj, add = n => box.append(n);
+  const b = (t, f) => { const x = document.createElement("button"); x.textContent = t; x.onclick = f; return x; };
+  const p = t => { const x = document.createElement("p"); x.textContent = t; x.style.margin = "0"; return x; };
+  if (sel.kind === "room") {
+    const name = document.createElement("input"); name.value = o.name; name.maxLength = 24; name.setAttribute("aria-label", "Room name");
+    name.oninput = () => { o.name = name.value; HM.draw(); saveMap(); };
+    add(p("Drag the room to move it, and the yellow dot to resize it.")); add(name);
+    add(b("Delete this room", () => { house.rooms = house.rooms.filter(r => r !== o); HM.select(null); HM.set(house, items, HM.lamps); saveMap(true); }));
+  } else if (sel.kind === "camera") {
+    add(p("Put it where the laptop sits, then drag the yellow dot the way the laptop's camera looks."));
+    add(b("Remove the camera", () => { house.camera = null; HM.select(null); HM.set(house, items, HM.lamps); saveMap(true); }));
+  } else if (sel.kind === "seat") {
+    add(p("Where you usually sit when you use gestures."));
+    add(b("Remove your seat", () => { house.seat = null; HM.select(null); HM.set(house, items, HM.lamps); saveMap(true); }));
+  } else {
+    add(p(`${o.name}: drag it to roughly where it really is.`));
+    add(b("Take it off the map", () => { o.mx = o.my = null; HM.select(null); HM.set(house, items, HM.lamps); saveMap(true); }));
+  }
+}
+function setEdit(on) {
+  HM.edit = on; $("#houseMap").classList.toggle("editing", on); $("#mapTools").hidden = !on;
+  $("#mapEdit").textContent = on ? "Done" : "Edit the map";
+  if (!on) HM.select(null);
+  $("#mapW").value = house.w; $("#mapH").value = house.h; HM.draw(); unplaced();
+}
+$("#mapEdit").onclick = () => setEdit(!HM.edit);
+const nid = () => Math.random().toString(36).slice(2, 10);
+$("#addRoom").onclick = () => {
+  const r = {id: nid(), name: `Room ${house.rooms.length + 1}`, x: .5, y: .5, w: Math.min(4, house.w - .5), h: Math.min(3, house.h - .5)};
+  house.rooms.push(r); HM.set(house, items, HM.lamps); HM.select("room", r); saveMap(true);
+};
+$("#putCam").onclick = () => { house.camera = house.camera || {x: house.w / 2, y: .75, dir: 180}; HM.set(house, items, HM.lamps); HM.select("camera", house.camera); saveMap(true); };
+$("#putSeat").onclick = () => { house.seat = house.seat || {x: house.w / 2, y: house.h - 1.5}; HM.set(house, items, HM.lamps); HM.select("seat", house.seat); saveMap(true); };
+for (const k of ["W", "H"]) $("#map" + k).onchange = e => {
+  const v = Math.max(3, Math.min(60, Math.round(+e.target.value || 0))); e.target.value = v;
+  house[k.toLowerCase()] = v; HM.set(house, items, HM.lamps); saveMap(true);
+};
+
 function take(r, all) {
   helper = r.helper; minutes = r.minutes; couchEnd = r.couch ? Date.now() + r.couch * 1000 : 0;
   if (r.cam) $("#camNow").textContent = `Camera: ${r.cam.src === "browser" ? r.cam.name : "the laptop"}.`;
   if (all) { items = r.items; draw(); }
+  if (HM && r.map && (all || (!HM.edit && !dirty))) { house = r.map; HM.set(house, items, r.lamps, r.fov); mapHint(); unplaced(); }
+  else if (HM && r.lamps) { HM.lamps = r.lamps; HM.draw(); }
   showCouch();
 }
 function showCouch() {
@@ -406,7 +502,7 @@ $("#couchBtn").onclick = async () => {
 function save(now) {
   dirty = true; clearTimeout(saveT);
   saveT = setTimeout(async () => {
-    try { await api("/room", {items}); dirty = false; } catch (e) { msg(e.code ? "That change couldn't be saved" : LOST); }
+    try { await api("/room", {items: items.map(strip)}); dirty = false; } catch (e) { msg(e.code ? "That change couldn't be saved" : LOST); }
   }, now ? 0 : 500);
 }
 
@@ -450,6 +546,7 @@ function options(el, value, none, only) {
 }
 function draw() {
   drawPins();
+  if (HM && house) { HM.set(house, items, HM.lamps); unplaced(); mapHint(); }
   const box = $("#list"); box.textContent = "";
   if (!items.length) { const p = document.createElement("p"); p.textContent = "Nothing here yet. Add a lamp or your TV, then drag its dot into place."; box.append(p); }
   for (const it of items) {
@@ -515,7 +612,10 @@ function hello() {
   const views = {};
   for (const r of ["magic", "room"]) {
     const f = document.getElementById("f-" + r);
-    try { if (f) views[r] = (f.hidden ? "[hidden] " : "") + f.contentDocument.body.innerText.replace(/\s+/g, " ").slice(0, 300); } catch (e) { views[r] = "unreadable"; }
+    try {
+      if (f) views[r] = (f.hidden ? "[hidden] " : "") + f.contentDocument.body.innerText.replace(/\s+/g, " ").slice(0, 300);
+      if (f?.contentWindow.snapStats) views[r + "_stats"] = f.contentWindow.snapStats;
+    } catch (e) { views[r] = "unreadable"; }
   }
   const body = {id: PAGE_ID, device: setup?.device || "", roles: setup?.roles || [], tab: $("#setup").hidden ? current : "setup",
     size: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, views, errors: ERRS, ua: navigator.userAgent.slice(0, 160),
