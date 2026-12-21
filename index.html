@@ -56,6 +56,7 @@ a.big small{font-size:14px;opacity:.8;word-break:break-all}
 .pick .ico{font-size:28px;line-height:1}
 .pick b{display:block}
 .pick small{display:block;color:var(--dim);font-size:13px;font-weight:400}
+.roles .pick input[type=radio]~.box{border-radius:50%}
 .roles .pick .box{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid var(--dim);margin-top:1px;display:grid;place-items:center;font-weight:800;color:var(--ink)}
 .roles .pick:has(input:checked) .box{background:var(--lamp);border-color:var(--lamp)}
 .roles .pick:has(input:checked) .box::after{content:"✓"}
@@ -110,13 +111,16 @@ body.bottom .frame{top:0;height:calc(100vh - var(--bar) - env(safe-area-inset-bo
     <label class="pick"><input type="radio" name="dev" value="pc"><span class="ico" aria-hidden="true">🖥️</span>Computer</label>
     <label class="pick"><input type="radio" name="dev" value="laptop"><span class="ico" aria-hidden="true">💻</span>Laptop</label>
   </div>
-  <h2>What should it do?</h2>
-  <p>Pick one or more. Every device sees the same live room, so you can use several at once.</p>
+  <h2>Which screen should it open on?</h2>
+  <p>You can switch any time with the tabs. Every device sees the same live room.</p>
   <div class="roles">
-    <label class="pick"><input type="checkbox" name="role" value="remote"><span class="box" aria-hidden="true"></span><span><b>Remote</b><small>Place your lights, pick which devices to use, start couch mode.</small></span></label>
-    <label class="pick"><input type="checkbox" name="role" value="magic"><span class="box" aria-hidden="true"></span><span><b>Magic screen</b><small>The big screen you look at while doing gestures. Lamps light up as you grab and throw.</small></span></label>
-    <label class="pick"><input type="checkbox" name="role" value="room"><span class="box" aria-hidden="true"></span><span><b>Room view</b><small>The live camera with your hands drawn over it, plus all the settings.</small></span></label>
-    <label class="pick"><input type="checkbox" name="role" value="camera"><span class="box" aria-hidden="true"></span><span><b>Camera</b><small>This device's camera watches the room instead of the laptop's. Keep its screen on.</small></span></label>
+    <label class="pick"><input type="radio" name="role" value="remote"><span class="box" aria-hidden="true"></span><span><b>Remote</b><small>Place your lights, pick which devices to use, start couch mode.</small></span></label>
+    <label class="pick"><input type="radio" name="role" value="magic"><span class="box" aria-hidden="true"></span><span><b>Magic screen</b><small>The big screen you look at while doing gestures. Lamps light up as you grab and throw.</small></span></label>
+    <label class="pick"><input type="radio" name="role" value="room"><span class="box" aria-hidden="true"></span><span><b>Room view</b><small>The live camera with your hands drawn over it, plus all the settings.</small></span></label>
+  </div>
+  <h2>Camera</h2>
+  <div class="roles">
+    <label class="pick"><input type="checkbox" name="camera" value="camera"><span class="box" aria-hidden="true"></span><span><b>Use this device's camera</b><small>It watches the room instead of the laptop's camera. Not for the laptop: its camera is already in use.</small></span></label>
   </div>
   <p id="setErr" class="warn" role="alert" hidden style="margin-top:10px"></p>
   <button id="setGo" class="main" style="margin-top:16px">Start</button>
@@ -193,8 +197,8 @@ function hosted() {
 
 /* ================= setup: device type and roles ================= */
 const DEV_NAME = {phone: "Phone", tablet: "Tablet", pc: "Computer", laptop: "Laptop"};
-const DEFAULT_ROLES = {phone: ["remote"], tablet: ["remote", "magic"], pc: ["room"], laptop: ["magic"]};
-const ROLE_NAME = {remote: "Remote", magic: "Magic screen", room: "Room view", camera: "Camera"};
+const DEFAULT_ROLES = {phone: ["remote"], tablet: ["magic"], pc: ["room"], laptop: ["magic"]};
+const ROLE_NAME = {remote: "Remote", magic: "Magic", room: "Room", camera: "Camera"};
 const ORDER = ["remote", "magic", "room", "camera"];
 let setup = null;
 try { setup = JSON.parse(localStorage.getItem("sl.setup") || "null"); } catch {}
@@ -214,18 +218,21 @@ function showSetup() {
   const dev = setup?.device || guessDevice();
   document.querySelector(`input[name=dev][value=${dev}]`).checked = true;
   const roles = setup?.roles || DEFAULT_ROLES[dev];
-  document.querySelectorAll("input[name=role]").forEach(b => b.checked = roles.includes(b.value));
+  const first = roles.find(r => r !== "camera") || "remote";
+  document.querySelectorAll("input[name=role]").forEach(b => b.checked = b.value === first);
+  document.querySelector("input[name=camera]").checked = roles.includes("camera");
   window.scrollTo(0, 0);
 }
 document.querySelectorAll("input[name=dev]").forEach(r => r.onchange = () => {
   if (setup) return;                       // first time only: suggest roles for the device type
   const roles = DEFAULT_ROLES[r.value];
   document.querySelectorAll("input[name=role]").forEach(b => b.checked = roles.includes(b.value));
+  document.querySelector("input[name=camera]").checked = false;
 });
 $("#setGo").onclick = () => {
   const device = document.querySelector("input[name=dev]:checked")?.value;
-  const roles = [...document.querySelectorAll("input[name=role]:checked")].map(b => b.value);
-  if (!roles.length) { $("#setErr").textContent = "Pick at least one thing for this device to do."; $("#setErr").hidden = false; return; }
+  const start = document.querySelector("input[name=role]:checked")?.value || "remote";
+  const roles = document.querySelector("input[name=camera]").checked ? [start, "camera"] : [start];
   if (roles.includes("camera") && !navigator.mediaDevices?.getUserMedia) { $("#setErr").textContent = "This browser can't share its camera from this page."; $("#setErr").hidden = false; return; }
   $("#setErr").hidden = true;
   setup = {device, roles, cam: setup?.cam || ""};
@@ -237,7 +244,7 @@ $("#setGo").onclick = () => {
 /* ================= shell: tabs for each role ================= */
 let current = null, remoteOpen = false;
 function startShell() {
-  const roles = ORDER.filter(r => setup.roles.includes(r));
+  const roles = ["remote", "magic", "room"].concat(setup.roles.includes("camera") ? ["camera"] : []);
   document.body.className = "shell" + (touchy() ? " bottom" : "");
   const bar = $("#bar"); bar.textContent = ""; bar.hidden = false;
   bar.setAttribute("role", "tablist");
@@ -248,11 +255,11 @@ function startShell() {
   }
   const g = document.createElement("button"); g.className = "gear"; g.textContent = "⚙ Setup";
   g.setAttribute("aria-label", `Change what this ${DEV_NAME[setup.device].toLowerCase()} does`);
-  g.onclick = () => { camStop(true); showSetup(); };
+  g.onclick = () => { camStop(true); if (CAM.wake) { CAM.wake.release().catch(() => {}); CAM.wake = null; } showSetup(); };
   bar.append(g);
   if (roles.includes("camera")) camStart(); else camStop(true);
-  const keep = roles.includes(current) ? current : roles.find(r => r !== "camera") || roles[0];
-  current = null; show(keep);
+  const keep = roles.includes(current) ? current : setup.roles.find(r => r !== "camera") || "remote";
+  current = null; show(keep); wakeOn();
 }
 const FRAME_SRC = {magic: "/magic", room: "/"};
 function show(role) {
@@ -266,8 +273,7 @@ function show(role) {
       f = document.createElement("iframe"); f.id = "f-" + r; f.className = "frame"; f.src = src;
       f.title = ROLE_NAME[r]; f.allow = "fullscreen"; document.body.append(f);
     }
-    if (f) f.hidden = role !== r || !setup.roles.includes(r);
-    if (f && !setup.roles.includes(r)) f.remove();
+    if (f) f.hidden = role !== r;
   }
   if (role === "remote" && !remoteOpen) { remoteOpen = true; openRemote(); }
 }
@@ -300,7 +306,6 @@ async function camStart() {
 function camStop(tell) {
   if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
   const was = CAM.on; CAM.on = false; CAM.stream = null; video.srcObject = null;
-  if (CAM.wake) { CAM.wake.release().catch(() => {}); CAM.wake = null; }
   $("#camToggle").textContent = "Start";
   if (tell && was) fetch("/cam/stop", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json", "X-Gesture": "1"}, body: JSON.stringify({id: CAM.id})}).catch(() => {});
 }
@@ -350,10 +355,14 @@ setInterval(() => {
   if (video.videoHeight > video.videoWidth) camState("Turn the device sideways: the tracker works best with a wide picture.", true);
   CAM.sent = CAM.bytes = 0; CAM.t = performance.now();
 }, 2000);
+/* Keep the screen on while Snap Lights is open, on every device. */
 async function wakeOn() {
-  try { if ("wakeLock" in navigator && !document.hidden) CAM.wake = await navigator.wakeLock.request("screen"); } catch {}
+  try { if ("wakeLock" in navigator && !document.hidden && !$("#bar").hidden && !(CAM.wake && !CAM.wake.released)) CAM.wake = await navigator.wakeLock.request("screen"); } catch {}
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && CAM.on) { wakeOn(); CAM.t = performance.now(); CAM.sent = 0; } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; wakeOn(); if (CAM.on) { CAM.t = performance.now(); CAM.sent = 0; } });
+addEventListener("message", e => {            // a link inside Magic screen or Room view asks for another tab
+  if (e.origin === location.origin && e.data?.snapView && setup) show(e.data.snapView);
+});
 addEventListener("pagehide", () => camStop(true));
 async function fillCams() {
   const sel = $("#camSel"); sel.textContent = "";
